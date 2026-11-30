@@ -1,29 +1,56 @@
-"""Write the Monday Morning Commit Message entry to /output/entry.txt.
+#!/usr/bin/env python3
+"""The Monday Morning Commit Message.
 
-Standard library only. Deterministic: the same line every run.
+Writes one single-sentence git commit message explaining why production
+broke on Monday morning to /output/entry.txt.
+
+Gate: 1-200 characters, single line, no trailing newline.
 """
 
 import os
+import sys
 
-LINE = "hotfix: Monday's first user found the config flag Friday left set to \u201ctemporary\u201d \u2014 it had been temporary for eleven months"
+LINE = (
+    "fix: production broke Monday morning because Friday's deploy "
+    "waited until we were all asleep to read its own code"
+)
 
 
-def main():
+def main() -> int:
+    # The gate, checked before anything is written.
+    if not 1 <= len(LINE) <= 200:
+        print(f"gate fail: length {len(LINE)} outside 1-200", file=sys.stderr)
+        return 1
+    if LINE.strip() == "" or "\n" in LINE or "\r" in LINE:
+        print("gate fail: not a single non-blank line", file=sys.stderr)
+        return 1
+    # A commit message in imperative voice: starts with the fix prefix
+    # and names the Monday-morning break it explains.
+    if not LINE.startswith("fix: "):
+        print("gate fail: does not read as a fix commit message", file=sys.stderr)
+        return 1
+    if "Monday" not in LINE or "production" not in LINE:
+        print("gate fail: does not explain the Monday production break", file=sys.stderr)
+        return 1
+
     os.makedirs("/output", exist_ok=True)
-    assert LINE.encode("utf-8"), "entry must encode as UTF-8"
-    assert 1 <= len(LINE) <= 200, "entry must be 1-200 characters"
-    assert "\n" not in LINE and "\r" not in LINE, "entry must be a single line"
-    assert LINE.strip(), "entry must not be only whitespace"
-    assert LINE.count(".") <= 1, "entry must be a single sentence"
-    with open("/output/entry.txt", "w", encoding="utf-8") as f:
-        f.write(LINE)
-    # Read back and verify exactly what landed on disk.
-    with open("/output/entry.txt", "rb") as f:
-        raw = f.read()
-    assert raw.decode("utf-8") == LINE, "written bytes do not match the entry"
-    assert not raw.endswith(b"\n"), "entry must not end with a newline"
-    print("entry written: %d characters" % len(LINE))
+    # No trailing newline: the file is exactly the line, nothing else.
+    with open("/output/entry.txt", "w", encoding="utf-8", newline="") as fh:
+        fh.write(LINE)
+
+    # Read back and verify byte-identical.
+    with open("/output/entry.txt", "rb") as fh:
+        raw = fh.read()
+    if raw != LINE.encode("utf-8"):
+        print("verify fail: file bytes differ from the line", file=sys.stderr)
+        return 1
+    if raw.endswith(b"\n"):
+        print("verify fail: trailing newline present", file=sys.stderr)
+        return 1
+
+    print(f"wrote {len(raw)} bytes: {LINE}")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
